@@ -3,6 +3,7 @@ package crypto
 import (
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -125,6 +126,10 @@ func (m standardCryptoSignerModule) GetXMLSignatureAlgorithmID() (algoId spec.XM
 // (RSA is PKCS#1 v1.5).
 func (m standardCryptoSignerModule) SignSignedInfo(signedInfo []byte) (sig []byte, err error) {
 	if ecdsaKey, ok := m.signer.(*ecdsa.PrivateKey); ok {
+		if ecdsaKey.Curve == elliptic.P256() {
+			return nil, fmt.Errorf("xmldsig: P-256 curve is deprecated")
+		}
+
 		digest, err := m.digest(signedInfo)
 		if err != nil {
 			return nil, err
@@ -259,6 +264,10 @@ func (m standardCryptoVerifierModuleWithNoRevocationCheck) VerifySignedInfo(
 	// re-encode to the ASN.1 form the standard library expects and
 	// verify. Non-ECDSA certificates take the standard path below.
 	if ecdsaPub, ok := x509cert.PublicKey.(*ecdsa.PublicKey); ok {
+		if ecdsaPub.Curve == elliptic.P256() {
+			return fmt.Errorf("xmldsig: elliptic curve P-256 is deprecated")
+		}
+
 		n := (ecdsaPub.Curve.Params().BitSize + 7) / 8
 		if len(sig) != 2*n {
 			return fmt.Errorf("xmldsig: ECDSA signature value has length %d, want %d (raw r||s, I2OSP fixed width)", len(sig), 2*n)
