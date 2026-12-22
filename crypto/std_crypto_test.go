@@ -83,7 +83,6 @@ func TestSignerECDSASignatureValueRawRS(t *testing.T) {
 		algo  x509.SignatureAlgorithm
 		width int
 	}{
-		{"P-256", elliptic.P256(), crypto.SHA256, x509.ECDSAWithSHA256, 32},
 		{"P-384", elliptic.P384(), crypto.SHA384, x509.ECDSAWithSHA384, 48},
 		{"P-521", elliptic.P521(), crypto.SHA512, x509.ECDSAWithSHA512, 66},
 	}
@@ -114,27 +113,40 @@ func TestSignerECDSASignatureValueRawRS(t *testing.T) {
 			}
 		})
 	}
+	t.Run("P-256 is deprecated", func(t *testing.T) {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatalf("generate key: %v", err)
+		}
+		sm, err := c.NewStdXMLSignatureSignerModule(key, crypto.SHA256)
+		if err != nil {
+			t.Fatalf("NewStdXMLSignatureSignerModule: %v", err)
+		}
+		if _, err := sm.SignSignedInfo([]byte("p-256 deprecation")); err == nil {
+			t.Fatal("SignSignedInfo with a P-256 key: want deprecation error, got nil")
+		}
+	})
 }
 
 // TestVerifierECDSARoundTrip: a module signature verifies through the
 // standard verifier; corruption and wrong length are rejected.
 func TestVerifierECDSARoundTrip(t *testing.T) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		t.Fatalf("generate key: %v", err)
 	}
-	sm, err := c.NewStdXMLSignatureSignerModule(key, crypto.SHA256)
+	sm, err := c.NewStdXMLSignatureSignerModule(key, crypto.SHA384)
 	if err != nil {
 		t.Fatalf("NewStdXMLSignatureSignerModule: %v", err)
 	}
 	v := c.NewStdXMLStandardCryptoVerifierModuleWithNoRevocationCheck()
-	_, certDER := selfSignedCert(t, key, x509.ECDSAWithSHA256)
+	_, certDER := selfSignedCert(t, key, x509.ECDSAWithSHA384)
 	msg := []byte("signed data for the verifier round-trip test")
 	sig, err := sm.SignSignedInfo(msg)
 	if err != nil {
 		t.Fatalf("SignSignedInfo: %v", err)
 	}
-	const algoID = spec.ECDSASHA256SignatureMethod
+	const algoID = spec.ECDSASHA384SignatureMethod
 	if err := v.VerifySignedInfo(msg, certDER, sig, algoID); err != nil {
 		t.Fatalf("VerifySignedInfo: %v", err)
 	}
@@ -143,7 +155,7 @@ func TestVerifierECDSARoundTrip(t *testing.T) {
 	if err := v.VerifySignedInfo(msg, certDER, corrupted, algoID); err == nil {
 		t.Fatal("VerifySignedInfo with a corrupted signature: want error, got nil")
 	}
-	if err := v.VerifySignedInfo(msg, certDER, sig[:63], algoID); err == nil {
+	if err := v.VerifySignedInfo(msg, certDER, sig[:95], algoID); err == nil {
 		t.Fatal("VerifySignedInfo with a truncated signature: want error, got nil")
 	}
 }
@@ -152,23 +164,23 @@ func TestVerifierECDSARoundTrip(t *testing.T) {
 // pre-fix encoding) is not a fixed-width r||s value and must be
 // rejected.
 func TestVerifierRejectsDERValue(t *testing.T) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		t.Fatalf("generate key: %v", err)
 	}
 	v := c.NewStdXMLStandardCryptoVerifierModuleWithNoRevocationCheck()
-	_, certDER := selfSignedCert(t, key, x509.ECDSAWithSHA256)
+	_, certDER := selfSignedCert(t, key, x509.ECDSAWithSHA384)
 	msg := []byte("signed data for the DER rejection test")
-	h := crypto.SHA256.New()
+	h := crypto.SHA384.New()
 	h.Write(msg)
 	der, err := ecdsa.SignASN1(rand.Reader, key, h.Sum(nil))
 	if err != nil {
 		t.Fatalf("SignASN1: %v", err)
 	}
-	if len(der) == 64 {
-		t.Skip("DER value happened to be 64 bytes; the length check cannot distinguish it from a raw value")
+	if len(der) == 96 {
+		t.Skip("DER value happened to be 96 bytes; the length check cannot distinguish it from a raw value")
 	}
-	if err := v.VerifySignedInfo(msg, certDER, der, spec.ECDSASHA256SignatureMethod); err == nil {
+	if err := v.VerifySignedInfo(msg, certDER, der, spec.ECDSASHA384SignatureMethod); err == nil {
 		t.Fatal("VerifySignedInfo accepted an ASN.1 DER value: want error")
 	}
 }
